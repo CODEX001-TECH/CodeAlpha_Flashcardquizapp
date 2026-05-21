@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "103564299137",
+    "project_id": "flash-card-quia-app",
+    "storage_bucket": "flash-card-quia-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:103564299137:android:51d5e3af83b14a2de8f680",
+        "android_client_info": {
+          "package_name": "com.example.flash_card_quiz_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBCf1nFihiQhuS0fGsGo9n-OYH1u_BtRss"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
