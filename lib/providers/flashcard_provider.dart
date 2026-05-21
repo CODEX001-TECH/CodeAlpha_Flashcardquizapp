@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import '../models/flashcard.dart';
 import 'package:uuid/uuid.dart';
-import 'dart:convert';
 import '../services/trivia_service.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:convert';
 
 class FlashcardProvider with ChangeNotifier {
   final _uuid = const Uuid();
@@ -14,9 +15,12 @@ class FlashcardProvider with ChangeNotifier {
   bool _isLoading = true;
   bool _isFetchingCloud = false;
   String? _activeCategory;
+  // Local cache: category → list of flashcards
+  final Map<String, List<Flashcard>> _categoryCache = {};
 
   FlashcardProvider() {
     _loadFromFirestore();
+    _loadCacheFromPrefs(); // Load cached categories
   }
 
   String? get activeCategory => _activeCategory;
@@ -117,24 +121,39 @@ class FlashcardProvider with ChangeNotifier {
   }
 
   Future<void> generateDeck(String topic) async {
+    // If "All" reset filter
     if (topic == 'All') {
       _activeCategory = null;
       notifyListeners();
       return;
     }
 
+    // Return cached cards if we already have them
+    if (_categoryCache.containsKey(topic) && _categoryCache[topic]!.isNotEmpty) {
+      _activeCategory = topic;
+      notifyListeners();
+      return;
+    }
+
+    // Otherwise fetch from API
     _isFetchingCloud = true;
     _activeCategory = topic;
     notifyListeners();
 
     try {
       final cloudCards = await _triviaService.fetchQuestions(topic: topic);
-      
       if (cloudCards.isNotEmpty) {
+        // Batch write to Firestore
+        final batch = _db.batch();
         for (var card in cloudCards) {
-          await _db.collection('flashcards').doc(card.id).set(card.toJson());
+          final ref = _db.collection('flashcards').doc(card.id);
+          batch.set(ref, card.toJson());
         }
+        await batch.commit();
+        // Update in‑memory list and cache
         _flashcards.addAll(cloudCards);
+        _categoryCache[topic] = cloudCards;
+        await _saveCacheToPrefs();
       }
     } catch (e) {
       debugPrint('Error in generateDeck: $e');
@@ -144,3 +163,24 @@ class FlashcardProvider with ChangeNotifier {
     }
   }
 }
+
+  // ---------- Cache persistence helpers ----------
+  Future<void> _loadCacheFromPrefs() async {
+    final prefs = await SharedPreferences.getInstance();
+    final jsonString = prefs.getString('categoryCache');
+    if (jsonString == null) return;
+    final Map<String, dynamic> map = json.decode(jsonString);
+    map.forEach((key, value) {
+      final List<dynamic> list = value as List<dynamic>;
+      _categoryCache[key] = list.map((e) => Flashcard.fromJson(e as Map<String, dynamic>)).toList();
+    });
+  }
+
+  Future<void> _saveCacheToPrefs() async {
+    final prefs = await SharedPreferences.getInstance();
+    final Map<String, dynamic> map = {};
+    _categoryCache.forEach((key, list) {
+      map[key] = list.map((e) => e.toJson()).toList();
+    });
+    await prefs.setString('categoryCache', json.encode(map));
+  }
